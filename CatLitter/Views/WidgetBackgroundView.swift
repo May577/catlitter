@@ -114,8 +114,8 @@ struct WidgetBackgroundView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(dark ? Color.black.opacity(0.5) : Color.white.opacity(0.85))
                     .frame(width: 44, height: 44)
-                if let image = WidgetBackgroundStore.shared.load(dark: dark) {
-                    Image(uiImage: image)
+                if let loaded = WidgetBackgroundStore.shared.load(dark: dark) {
+                    Image(uiImage: loaded.image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 44, height: 44)
