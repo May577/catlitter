@@ -1,0 +1,74 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate project
+        run: xcodegen generate --spec project.yml
+
+      - name: List targets
+        run: xcodebuild -project CatLitter.xcodeproj -list
+
+      - name: Build app and widget
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project CatLitter.xcodeproj \
+            -scheme CatLitter \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | tail -40
+
+      - name: Package unsigned IPA
+        run: |
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'CatLitter.app' -print -quit)"
+          test -n "$APP"
+          test -d "$APP/PlugIns/CatLitterWidget.appex"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry CatLitter-unsigned.ipa Payload
+          ls -l CatLitter-unsigned.ipa
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catlitter-build
+          path: |
+            out/CatLitter-unsigned.ipa
+            build.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,7 @@
+.DS_Store
+build/
+out/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+build.log
