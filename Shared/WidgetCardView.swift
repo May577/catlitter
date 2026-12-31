@@ -5,7 +5,8 @@ enum WidgetSize {
     case small
     case medium
 
-    var aspect: CGFloat { self == .medium ? 2.06 : 1.0 }
+    /// 小号严格 1:1；中号 364:170 ≈ 2.141。
+    var aspect: CGFloat { self == .medium ? 364.0 / 170.0 : 1.0 }
     /// 主文案字号：小号更大，中号稍收。
     var headlineSize: CGFloat { self == .medium ? 23 : 26 }
     var headlineLines: Int { 2 }

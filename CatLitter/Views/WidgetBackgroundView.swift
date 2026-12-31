@@ -14,7 +14,7 @@ struct WidgetBackgroundView: View {
     @State private var previewDark = true
     @State private var revision = 0
 
-    private var familyAspect: CGFloat { familyIndex == 0 ? 1.0 : 2.06 }
+    private var familyAspect: CGFloat { familyIndex == 0 ? 1.0 : 364.0 / 170.0 }
 
     private var editingImage: UIImage? {
         WidgetBackgroundStore.shared.load(dark: editingDark)?.image
@@ -43,6 +43,7 @@ struct WidgetBackgroundView: View {
                     VStack(spacing: 18) {
                         hintCard
                         pickerCard
+                        presetCard
                         cropEditorCard
                         previewCard
                         saveRow
@@ -161,6 +162,77 @@ struct WidgetBackgroundView: View {
         .onTapGesture {
             if hasImage { editingDark = dark }
         }
+    }
+
+    private var presetCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("位置预设")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.7))
+                Spacer()
+                Text("iPhone 13 Pro Max 网格")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.35))
+            }
+
+            presetGroup(title: "小号 170×170", presets: WidgetPresets.small)
+            presetGroup(title: "中号 364×170", presets: WidgetPresets.medium)
+
+            Text("截图按 1284×2778（3x）、标准缩放、关闭视角缩放校准。点一个预设即可直接套用，不用手拖。")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundColor(.white.opacity(0.35))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlass(cornerRadius: 20, tint: .purple.opacity(0.12), padding: 14)
+    }
+
+    private func presetGroup(title: String, presets: [WidgetPreset]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundColor(.white.opacity(0.45))
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(presets) { preset in
+                    Button {
+                        apply(preset)
+                    } label: {
+                        Text(preset.title)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundColor(isActive(preset) ? .black : .white.opacity(0.78))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(isActive(preset) ? Color.cyan : Color.white.opacity(0.07))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func isActive(_ preset: WidgetPreset) -> Bool {
+        let target = preset.rect
+        let current = rect
+        let close = abs(target.x - current.x) < 0.004
+            && abs(target.y - current.y) < 0.004
+            && abs(target.w - current.w) < 0.004
+            && abs(target.h - current.h) < 0.004
+        let sizeMatches = (preset.size == .small && familyIndex == 0)
+            || (preset.size == .medium && familyIndex == 1)
+        return close && sizeMatches
+    }
+
+    private func apply(_ preset: WidgetPreset) {
+        rect = preset.rect
+        familyIndex = preset.size == .small ? 0 : 1
+        WidgetBackgroundStore.shared.rect = preset.rect
+        revision += 1
+        toast.show("已套用 \(preset.title) \(preset.size == .small ? "小号" : "中号")", symbol: "checkmark.circle.fill")
     }
 
     private var cropEditorCard: some View {
@@ -299,7 +371,7 @@ struct WidgetBackgroundView: View {
     /// 与桌面组件完全同一个视图，只套一个模拟尺寸的圆角框。
     private var previewTile: some View {
         let width: CGFloat = familyIndex == 0 ? 155 : 329
-        let height: CGFloat = 155
+        let height: CGFloat = width / familyAspect
 
         return WidgetCardView(countdown: previewCountdown,
                               size: familyIndex == 0 ? .small : .medium,
