@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// 小组件背景位置。归一化中心点，用于从整屏截图里裁出与桌面组件对应的区域。
-public enum WidgetBackgroundPosition: String, CaseIterable, Identifiable {
+public enum WidgetBackgroundPosition: String, CaseIterable, Identifiable, Codable {
     case topLeft
     case topRight
     case centerLeft
