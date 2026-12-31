@@ -57,6 +57,22 @@ struct RecordView: View {
         .ignoresSafeArea()
     }
 
+    /// 顶部遮罩：挡住滚到状态栏下方的卡片，避免与时间、电量图标重叠。
+    private var topMask: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.05, green: 0.11, blue: 0.16),
+                Color(red: 0.05, green: 0.11, blue: 0.16).opacity(0.92),
+                Color(red: 0.05, green: 0.11, blue: 0.16).opacity(0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 92)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+    }
+
     private var countdownCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
