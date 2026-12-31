@@ -79,6 +79,8 @@ targets:
         PRODUCT_NAME: CatLitterWidget
         PRODUCT_BUNDLE_IDENTIFIER: com.catlitter.app.widget
         INFOPLIST_FILE: CatLitterWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: CatLitter
         CODE_SIGN_ENTITLEMENTS: CatLitterWidget/CatLitterWidget.entitlements
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
