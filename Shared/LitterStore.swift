@@ -1,19 +1,34 @@
 import Foundation
 import Combine
 
-/// 记录存储。优先写入 App Group 容器，容器不可用时回退到沙盒，再把快照塞进 UserDefaults 供小组件读取。
+/// 记录存储。
+///
+/// 正式读写只走 App Group 容器，让主 App 与小组件读同一份数据。
+/// 容器不可用时退回临时目录，仅供预览与占位，不参与正式持久化。
 public final class LitterStore: ObservableObject {
     public static let appGroup = "group.com.catlitter.shared"
     public static let snapshotKey = "catlitter.snapshot"
-    public static let settingsKey = "catlitter.settings"
+    public static let intervalDaysKey = "catlitter.intervalDays"
+    /// 旧版本按小时存的字段，读到后按 hours / 24 换算成天。
+    public static let legacyIntervalHoursKey = "catlitter.intervalHours"
+
+    public static let defaultIntervalDays = 3
+    public static let intervalRange: ClosedRange<Int> = 1...365
 
     @Published public private(set) var records: [CatLitterRecord] = []
     @Published public private(set) var statistics: LitterStatistics = .empty
-    @Published public var reminderIntervalHours: Double {
+
+    @Published public var intervalDays: Int = LitterStore.defaultIntervalDays {
         didSet {
-            if reminderIntervalHours < 1 { reminderIntervalHours = 1 }
-            if reminderIntervalHours > 72 { reminderIntervalHours = 72 }
-            guard reminderIntervalHours != oldValue else { return }
+            if intervalDays < Self.intervalRange.lowerBound {
+                intervalDays = Self.intervalRange.lowerBound
+                return
+            }
+            if intervalDays > Self.intervalRange.upperBound {
+                intervalDays = Self.intervalRange.upperBound
+                return
+            }
+            guard intervalDays != oldValue else { return }
             persistSettings()
             LitterNotificationScheduler.shared.reschedule(store: self)
         }
@@ -24,40 +39,69 @@ public final class LitterStore: ObservableObject {
 
     public init(calendar: Calendar = .current) {
         self.calendar = calendar
-        let defaults = UserDefaults(suiteName: LitterStore.appGroup) ?? .standard
-        let stored = defaults.double(forKey: "catlitter.intervalHours")
-        self.reminderIntervalHours = stored > 0 ? stored : 24
+        self.intervalDays = LitterStore.readIntervalDays()
         load()
     }
 
-    // MARK: - 路径
+    // MARK: - App Group
 
+    /// App Group 容器。拿不到时返回临时目录，仅用于预览占位。
     public var containerDirectory: URL {
         if let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: LitterStore.appGroup) {
             return shared
         }
-        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return base
+        let preview = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("catlitter-preview", isDirectory: true)
+        try? FileManager.default.createDirectory(at: preview, withIntermediateDirectories: true)
+        return preview
+    }
+
+    /// 正式读写是否落在 App Group 里。
+    public var isUsingAppGroup: Bool {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: LitterStore.appGroup) != nil
     }
 
     public var recordsURL: URL {
         containerDirectory.appendingPathComponent("catlitter-records.json")
     }
 
-    private var defaults: UserDefaults {
+    private static var defaults: UserDefaults {
         UserDefaults(suiteName: LitterStore.appGroup) ?? .standard
+    }
+
+    // MARK: - 间隔天数
+
+    private static func readIntervalDays() -> Int {
+        let defaults = LitterStore.defaults
+        let stored = defaults.integer(forKey: LitterStore.intervalDaysKey)
+        if stored > 0 {
+            return min(max(stored, intervalRange.lowerBound), intervalRange.upperBound)
+        }
+
+        // 旧字段兼容：小时换算成天，最少 1 天。
+        let legacyHours = defaults.double(forKey: LitterStore.legacyIntervalHoursKey)
+        if legacyHours > 0 {
+            let days = max(1, min(365, Int((legacyHours / 24).rounded())))
+            defaults.set(days, forKey: LitterStore.intervalDaysKey)
+            defaults.removeObject(forKey: LitterStore.legacyIntervalHoursKey)
+            return days
+        }
+
+        return defaultIntervalDays
+    }
+
+    private func persistSettings() {
+        LitterStore.defaults.set(intervalDays, forKey: LitterStore.intervalDaysKey)
     }
 
     // MARK: - 读写
 
     public func load() {
-        let url = recordsURL
         var loaded: [CatLitterRecord] = []
-        if let data = try? Data(contentsOf: url),
+        if let data = try? Data(contentsOf: recordsURL),
            let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
             loaded = decoded
-        } else if let data = defaults.data(forKey: LitterStore.snapshotKey),
+        } else if let data = LitterStore.defaults.data(forKey: LitterStore.snapshotKey),
                   let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
             loaded = decoded
         }
@@ -68,16 +112,11 @@ public final class LitterStore: ObservableObject {
     private func persist() {
         let snapshot = records
         let url = recordsURL
-        let defaults = self.defaults
         queue.async {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? data.write(to: url, options: .atomic)
-            defaults.set(data, forKey: LitterStore.snapshotKey)
+            LitterStore.defaults.set(data, forKey: LitterStore.snapshotKey)
         }
-    }
-
-    private func persistSettings() {
-        defaults.set(reminderIntervalHours, forKey: "catlitter.intervalHours")
     }
 
     // MARK: - 变更
@@ -98,8 +137,7 @@ public final class LitterStore: ObservableObject {
     }
 
     public func delete(at offsets: IndexSet) {
-        let targets = offsets.map { records[$0] }
-        let ids = Set(targets.map { $0.id })
+        let ids = Set(offsets.map { records[$0].id })
         records.removeAll { ids.contains($0.id) }
         refresh()
         persist()
@@ -138,10 +176,10 @@ public final class LitterStore: ObservableObject {
         return Date().timeIntervalSince(last)
     }
 
-    /// 按设定间隔推算的下次时间。
+    /// 按设定的天数推算的下次时间。
     public var nextDate: Date? {
         guard let last = lastDate else { return nil }
-        return last.addingTimeInterval(reminderIntervalHours * 3600)
+        return last.addingTimeInterval(Double(intervalDays) * 86400)
     }
 
     /// 距离下次还有多久，负值代表已超时。

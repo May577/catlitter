@@ -157,8 +157,8 @@ struct RecordView: View {
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundColor(.white.opacity(0.7))
 
-            Stepper(value: $store.reminderIntervalHours, in: 1.0...72.0, step: 1) {
-                Text("每 \(Int(store.reminderIntervalHours)) 小时提醒一次")
+            Stepper(value: $store.intervalDays, in: 1...365, step: 1) {
+                Text("每隔 \(store.intervalDays) 天提醒一次")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
             }
@@ -172,14 +172,14 @@ struct RecordView: View {
 
     private var elapsedText: String {
         guard let elapsed else { return "还没有任何记录" }
-        return "距上次换成猫砂 \(LitterFormat.duration(elapsed))"
+        return "距上次换成猫砂 \(LitterFormat.dayCountdown(elapsed))"
     }
 
     private func remainingText(_ remaining: TimeInterval) -> String {
         if remaining <= 0 {
-            return "已超时 \(LitterFormat.duration(-remaining))"
+            return "已超时 \(LitterFormat.dayCountdown(remaining))"
         }
-        return "下次提醒还有 \(LitterFormat.duration(remaining))"
+        return "下次提醒还有 \(LitterFormat.dayCountdown(remaining))"
     }
 
     private func commit() {

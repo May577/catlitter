@@ -93,6 +93,18 @@ public struct LitterStatistics: Codable, Hashable {
 }
 
 public enum LitterFormat {
+    /// 以天为单位的倒计时，保留一位小数。
+    public static func dayCountdown(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite else { return "—" }
+        return String(format: "%.1f 天", abs(seconds) / 86400)
+    }
+
+    /// 以天为单位的间隔，保留一位小数。
+    public static func days(_ interval: TimeInterval) -> String {
+        guard interval.isFinite else { return "—" }
+        return String(format: "%.1f 天", interval / 86400)
+    }
+
     public static func duration(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "—" }
         let total = Int(seconds.rounded())

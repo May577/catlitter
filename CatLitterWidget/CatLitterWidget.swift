@@ -30,16 +30,24 @@ struct CatLitterProvider: TimelineProvider {
         return []
     }
 
-    private func intervalHours() -> Double {
-        let stored = (UserDefaults(suiteName: LitterStore.appGroup) ?? .standard).double(forKey: "catlitter.intervalHours")
-        return stored > 0 ? stored : 24
+    private func intervalDays() -> Int {
+        let defaults = UserDefaults(suiteName: LitterStore.appGroup) ?? .standard
+        let stored = defaults.integer(forKey: LitterStore.intervalDaysKey)
+        if stored > 0 {
+            return min(max(stored, LitterStore.intervalRange.lowerBound), LitterStore.intervalRange.upperBound)
+        }
+        let legacyHours = defaults.double(forKey: LitterStore.legacyIntervalHoursKey)
+        if legacyHours > 0 {
+            return max(1, min(365, Int((legacyHours / 24).rounded())))
+        }
+        return LitterStore.defaultIntervalDays
     }
 
     private func entry() -> CatLitterEntry {
         let all = records()
         let stats = LitterStatistics.make(from: all)
         let last = all.map { $0.date }.max()
-        let next = last?.addingTimeInterval(intervalHours() * 3600)
+        let next = last?.addingTimeInterval(Double(intervalDays()) * 86400)
         return CatLitterEntry(
             date: Date(),
             lastDate: last,
@@ -69,7 +77,7 @@ struct CatLitterWidgetEntryView: View {
 
     private var elapsed: String {
         guard let last = entry.lastDate else { return "—" }
-        return LitterFormat.compactDuration(Date().timeIntervalSince(last))
+        return LitterFormat.days(Date().timeIntervalSince(last))
     }
 
     var body: some View {
