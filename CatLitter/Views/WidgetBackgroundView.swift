@@ -301,13 +301,9 @@ struct WidgetBackgroundView: View {
         let width: CGFloat = familyIndex == 0 ? 155 : 329
         let height: CGFloat = 155
 
-        return WidgetContentView(countdown: previewCountdown,
-                                 nextDate: previewNextDate,
-                                 intervalDays: store.intervalDays,
-                                 todayCount: store.statistics.today,
-                                 monthCount: store.statistics.last30Days,
-                                 size: familyIndex == 0 ? .small : .medium,
-                                 colorScheme: previewDark ? .dark : .light)
+        return WidgetCardView(countdown: previewCountdown,
+                              size: familyIndex == 0 ? .small : .medium,
+                              colorScheme: previewDark ? .dark : .light)
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
