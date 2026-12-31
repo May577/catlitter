@@ -8,59 +8,36 @@ struct CatLitterEntry: TimelineEntry {
     let monthCount: Int
     let total: Int
     let nextDate: Date?
+    let intervalDays: Int
 }
 
 struct CatLitterProvider: TimelineProvider {
-    private static let sharedKey = "catlitter.snapshot"
-
-    private func records() -> [CatLitterRecord] {
-        if let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: LitterStore.appGroup),
-           let data = try? Data(contentsOf: shared.appendingPathComponent("catlitter-records.json")),
-           let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
-            return decoded
-        }
-        if let shared = UserDefaults(suiteName: LitterStore.appGroup),
-           let data = shared.data(forKey: Self.sharedKey),
-           let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
-            return decoded
-        }
-        if let data = UserDefaults.standard.data(forKey: Self.sharedKey),
-           let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
-            return decoded
-        }
-        return []
-    }
-
-    private func intervalDays() -> Int {
-        let defaults = UserDefaults(suiteName: LitterStore.appGroup) ?? .standard
-        let stored = defaults.integer(forKey: LitterStore.intervalDaysKey)
-        if stored > 0 {
-            return min(max(stored, LitterStore.intervalRange.lowerBound), LitterStore.intervalRange.upperBound)
-        }
-        let legacyHours = defaults.double(forKey: LitterStore.legacyIntervalHoursKey)
-        if legacyHours > 0 {
-            return max(1, min(365, Int((legacyHours / 24).rounded())))
-        }
-        return LitterStore.defaultIntervalDays
+    /// 记录与间隔来自同一个 App Group 状态文件，绝不各读各的。
+    private func state() -> LitterState? {
+        LitterStateFile.read()
     }
 
     private func makeEntry(at moment: Date) -> CatLitterEntry {
-        let all = records()
-        let stats = LitterStatistics.make(from: all, now: moment)
-        let last = all.map { $0.timestamp }.max()
-        let next = last?.addingTimeInterval(Double(intervalDays()) * 86400)
+        let state = state()
+        let records = state?.records ?? []
+        let intervalDays = state?.intervalDays ?? LitterStore.defaultIntervalDays
+        let stats = LitterStatistics.make(from: records, now: moment)
+        let last = records.map { $0.timestamp }.max()
+        let next = last?.addingTimeInterval(Double(intervalDays) * 86400)
         return CatLitterEntry(
             date: moment,
             lastDate: last,
             todayCount: stats.today,
             monthCount: stats.last30Days,
             total: stats.total,
-            nextDate: next
+            nextDate: next,
+            intervalDays: intervalDays
         )
     }
 
     func placeholder(in context: Context) -> CatLitterEntry {
-        CatLitterEntry(date: Date(), lastDate: nil, todayCount: 0, monthCount: 0, total: 0, nextDate: nil)
+        CatLitterEntry(date: Date(), lastDate: nil, todayCount: 0, monthCount: 0,
+                       total: 0, nextDate: nil, intervalDays: LitterStore.defaultIntervalDays)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CatLitterEntry) -> Void) {
@@ -72,7 +49,7 @@ struct CatLitterProvider: TimelineProvider {
         let current = makeEntry(at: now)
         var entries = [current]
 
-        // 到期时刻插一条，让状态从「还有」翻成「已超时」。
+        // 到期时刻插一条，让「还有」翻成「已超时」。
         if let next = current.nextDate, next > now {
             entries.append(makeEntry(at: next.addingTimeInterval(1)))
         }
@@ -102,31 +79,44 @@ struct CatLitterWidgetEntryView: View {
         return remaining <= 0
     }
 
-    private var croppedBackground: UIImage? {
+    private var crop: WidgetCropResult? {
         let aspect: CGFloat = family == .systemMedium ? 2.06 : 1.0
         let ratio: CGFloat = family == .systemMedium ? 0.90 : 0.42
-        return WidgetBackgroundStore.shared.cropped(
+        return WidgetBackgroundStore.shared.crop(
             dark: colorScheme == .dark,
             aspect: aspect,
-            widthRatio: ratio,
-            position: WidgetBackgroundStore.shared.position
+            widthRatio: ratio
         )
     }
 
     var body: some View {
-        ZStack {
-            background
-            content
+        if #available(iOS 17.0, *) {
+            core.containerBackground(for: .widget) {
+                Color.black
+            }
+        } else {
+            // iOS 15/16 给内容留了默认边距，这里反向抵消，背景才能铺满整个组件。
+            core.padding(-16)
         }
-        .widgetBackground()
+    }
+
+    private var core: some View {
+        ZStack(alignment: .topLeading) {
+            background
+            Color.black.opacity(0.30)
+            content.padding(14)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 
     @ViewBuilder private var background: some View {
-        if let image = croppedBackground {
-            Image(uiImage: image)
+        if let crop {
+            Image(uiImage: crop.image)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
-            Color.black.opacity(0.34)
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
         } else {
             LinearGradient(
                 colors: [
@@ -145,7 +135,7 @@ struct CatLitterWidgetEntryView: View {
                 Text("💩").font(.system(size: 11))
                 Text("踩屎大王")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
+                    .foregroundColor(.white.opacity(0.78))
             }
 
             if let remaining {
@@ -157,15 +147,16 @@ struct CatLitterWidgetEntryView: View {
                     .lineLimit(2)
 
                 if let next = entry.nextDate {
-                    Text("下次 \(LitterFormat.day(next)) \(LitterFormat.time(next))")
+                    Text("下次 \(LitterFormat.day(next)) \(LitterFormat.time(next)) · 每 \(entry.intervalDays) 天")
                         .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.5))
+                        .foregroundColor(.white.opacity(0.55))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 Text("今日 \(entry.todayCount) · 30 天 \(entry.monthCount)")
                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.5))
                     .lineLimit(1)
             } else {
                 Text("还没有记录")
@@ -173,22 +164,10 @@ struct CatLitterWidgetEntryView: View {
                     .foregroundColor(.white)
                 Text("打开 App 记一笔")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.55))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-}
-
-private extension View {
-    @ViewBuilder func widgetBackground() -> some View {
-        if #available(iOS 17.0, *) {
-            self.containerBackground(for: .widget) {
-                Color.black
-            }
-        } else {
-            self
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

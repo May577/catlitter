@@ -35,12 +35,50 @@ public enum WidgetBackgroundPosition: String, CaseIterable, Identifiable {
     }
 }
 
-/// 小组件透明背景：把截图存进 App Group，widget 侧按位置与尺寸裁剪。
+/// 裁剪参数。App 预览与桌面组件读的是同一份，保证画面一致。
+public struct WidgetCropParams: Codable, Equatable {
+    public var position: WidgetBackgroundPosition
+    /// 归一化水平微调，-0.5...0.5。
+    public var offsetX: Double
+    /// 归一化垂直微调，-0.5...0.5。
+    public var offsetY: Double
+    /// 缩放，>1 裁得更小（画面更大）。
+    public var zoom: Double
+
+    public init(position: WidgetBackgroundPosition = .topLeft,
+                offsetX: Double = 0,
+                offsetY: Double = 0,
+                zoom: Double = 1) {
+        self.position = position
+        self.offsetX = offsetX
+        self.offsetY = offsetY
+        self.zoom = zoom
+    }
+
+    public static let standard = WidgetCropParams()
+}
+
+public struct WidgetCropResult {
+    public let image: UIImage
+    /// 实际裁剪区域（截图像素坐标）。
+    public let rect: CGRect
+    public let imageSize: CGSize
+    public let fileName: String
+    public let params: WidgetCropParams
+
+    public var debugText: String {
+        "\(fileName) · \(params.position.title) · x\(Int(rect.origin.x)) y\(Int(rect.origin.y)) " +
+        "w\(Int(rect.width)) h\(Int(rect.height)) · zoom \(String(format: "%.2f", params.zoom))"
+    }
+}
+
+/// 小组件透明背景：把截图存进 App Group，widget 侧按参数裁剪。
 public final class WidgetBackgroundStore {
     public static let shared = WidgetBackgroundStore()
 
     public static let lightFileName = "widget_bg_light.jpg"
     public static let darkFileName = "widget_bg_dark.jpg"
+    public static let paramsFileName = "widget_crop.json"
     public static let positionKey = "catlitter.widgetBackgroundPosition"
 
     private init() {}
@@ -56,16 +94,39 @@ public final class WidgetBackgroundStore {
         container.appendingPathComponent(dark ? darkFileName : lightFileName)
     }
 
-    public var position: WidgetBackgroundPosition {
+    private static var paramsURL: URL {
+        container.appendingPathComponent(paramsFileName)
+    }
+
+    // MARK: - 参数
+
+    public var params: WidgetCropParams {
         get {
-            let raw = UserDefaults(suiteName: LitterStore.appGroup)?.string(forKey: Self.positionKey)
-            return raw.flatMap(WidgetBackgroundPosition.init(rawValue:)) ?? .topLeft
+            if let data = try? Data(contentsOf: Self.paramsURL),
+               let value = try? JSONDecoder().decode(WidgetCropParams.self, from: data) {
+                return value
+            }
+            return WidgetCropParams.standard
         }
         set {
-            UserDefaults(suiteName: LitterStore.appGroup)?.set(newValue.rawValue, forKey: Self.positionKey)
+            if let data = try? JSONEncoder().encode(newValue) {
+                try? data.write(to: Self.paramsURL, options: .atomic)
+            }
             WidgetRefresh.poke()
         }
     }
+
+    /// 兼容旧调用。
+    public var position: WidgetBackgroundPosition {
+        get { params.position }
+        set {
+            var value = params
+            value.position = newValue
+            params = value
+        }
+    }
+
+    // MARK: - 图片
 
     public func hasImage(dark: Bool) -> Bool {
         FileManager.default.fileExists(atPath: Self.fileURL(dark: dark).path)
@@ -93,27 +154,58 @@ public final class WidgetBackgroundStore {
         WidgetRefresh.poke()
     }
 
-    /// 从整屏截图里裁出组件区域。
-    /// - Parameters:
-    ///   - aspect: 目标宽高比（small 为 1.0，medium 约 2.06）
-    ///   - widthRatio: 组件宽度相对屏幕宽度的比例
+    // MARK: - 裁剪（App 与 widget 共用同一个函数）
+
+    public func crop(dark: Bool,
+                     aspect: CGFloat,
+                     widthRatio: CGFloat,
+                     params override: WidgetCropParams? = nil) -> WidgetCropResult? {
+        let value = override ?? params
+        guard let image = load(dark: dark), let cg = image.cgImage else { return nil }
+
+        let pixelWidth = CGFloat(cg.width)
+        let pixelHeight = CGFloat(cg.height)
+        let zoom = min(max(CGFloat(value.zoom), 0.5), 3.0)
+        let safeAspect = max(aspect, 0.2)
+
+        var cropWidth = min(pixelWidth, max(1, pixelWidth * widthRatio / zoom))
+        var cropHeight = min(pixelHeight, max(1, cropWidth / safeAspect))
+        if cropHeight > pixelHeight {
+            cropHeight = pixelHeight
+            cropWidth = min(pixelWidth, cropHeight * safeAspect)
+        }
+
+        let centerX = (value.position.normalizedCenter.x + CGFloat(value.offsetX)) * pixelWidth
+        let centerY = (value.position.normalizedCenter.y + CGFloat(value.offsetY)) * pixelHeight
+
+        var originX = centerX - cropWidth / 2
+        var originY = centerY - cropHeight / 2
+        originX = min(max(0, originX), pixelWidth - cropWidth)
+        originY = min(max(0, originY), pixelHeight - cropHeight)
+
+        let rect = CGRect(x: originX.rounded(), y: originY.rounded(),
+                          width: cropWidth.rounded(), height: cropHeight.rounded())
+        guard let cropped = cg.cropping(to: rect) else { return nil }
+        return WidgetCropResult(image: UIImage(cgImage: cropped),
+                                rect: rect,
+                                imageSize: CGSize(width: pixelWidth, height: pixelHeight),
+                                fileName: dark ? Self.darkFileName : Self.lightFileName,
+                                params: value)
+    }
+
+    /// 兼容旧调用。
     public func cropped(dark: Bool,
                         aspect: CGFloat,
                         widthRatio: CGFloat,
                         position: WidgetBackgroundPosition) -> UIImage? {
-        guard let image = load(dark: dark), let cg = image.cgImage else { return nil }
-        let pixelWidth = CGFloat(cg.width)
-        let pixelHeight = CGFloat(cg.height)
-        let cropWidth = min(pixelWidth, max(1, pixelWidth * widthRatio))
-        let cropHeight = min(pixelHeight, max(1, cropWidth / max(aspect, 0.2)))
-        let center = position.normalizedCenter
-        var originX = center.x * pixelWidth - cropWidth / 2
-        var originY = center.y * pixelHeight - cropHeight / 2
-        originX = min(max(0, originX), pixelWidth - cropWidth)
-        originY = min(max(0, originY), pixelHeight - cropHeight)
-        let rect = CGRect(x: originX.rounded(), y: originY.rounded(),
-                          width: cropWidth.rounded(), height: cropHeight.rounded())
-        guard let cropped = cg.cropping(to: rect) else { return nil }
-        return UIImage(cgImage: cropped)
+        var value = params
+        value.position = position
+        return crop(dark: dark, aspect: aspect, widthRatio: widthRatio, params: value)?.image
+    }
+}
+
+public extension WidgetCropParams {
+    var debugSummary: String {
+        "\(position.title) x\(String(format: "%.2f", offsetX)) y\(String(format: "%.2f", offsetY)) z\(String(format: "%.2f", zoom))"
     }
 }

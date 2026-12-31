@@ -29,19 +29,46 @@ public final class LitterStore: ObservableObject {
                 return
             }
             guard intervalDays != oldValue else { return }
+            guard !isRestoring else { return }
             persistSettings()
             LitterNotificationScheduler.shared.reschedule(store: self)
-            WidgetRefresh.poke()
         }
     }
 
     private let calendar: Calendar
-    private let queue = DispatchQueue(label: "com.catlitter.store", qos: .utility)
+
+    private var isRestoring = false
 
     public init(calendar: Calendar = .current) {
         self.calendar = calendar
-        self.intervalDays = LitterStore.readIntervalDays()
-        load()
+        self.intervalDays = LitterStore.defaultIntervalDays
+        isRestoring = true
+        restore()
+        isRestoring = false
+    }
+
+    /// 从 App Group 状态文件恢复，记录与间隔同源。
+    private func restore() {
+        let state = LitterStateFile.read()
+        let storedInterval = state?.intervalDays ?? LitterStore.legacyIntervalDays()
+        intervalDays = min(max(storedInterval, Self.intervalRange.lowerBound), Self.intervalRange.upperBound)
+        records = state?.records ?? []
+        statistics = LitterStatistics.make(from: records, calendar: calendar)
+    }
+
+    /// 旧版本把间隔放在 UserDefaults，这里做一次迁移读取。
+    private static func legacyIntervalDays() -> Int {
+        // 只认 App Group 的 suite，不去碰 UserDefaults.standard。
+        let defaults = UserDefaults(suiteName: LitterStore.appGroup)
+        let stored = defaults?.integer(forKey: intervalDaysKey) ?? 0
+        if stored > 0 {
+            return min(max(stored, intervalRange.lowerBound), intervalRange.upperBound)
+        }
+        let legacyHours = defaults?.double(forKey: legacyIntervalHoursKey) ?? 0
+        if legacyHours > 0 {
+            return max(1, min(365, Int((legacyHours / 24).rounded())))
+        }
+        return defaultIntervalDays
     }
 
     // MARK: - App Group
@@ -66,59 +93,25 @@ public final class LitterStore: ObservableObject {
         containerDirectory.appendingPathComponent("catlitter-records.json")
     }
 
-    private static var defaults: UserDefaults {
-        UserDefaults(suiteName: LitterStore.appGroup) ?? .standard
-    }
-
     // MARK: - 间隔天数
 
-    private static func readIntervalDays() -> Int {
-        let defaults = LitterStore.defaults
-        let stored = defaults.integer(forKey: LitterStore.intervalDaysKey)
-        if stored > 0 {
-            return min(max(stored, intervalRange.lowerBound), intervalRange.upperBound)
-        }
-
-        // 旧字段兼容：小时换算成天，最少 1 天。
-        let legacyHours = defaults.double(forKey: LitterStore.legacyIntervalHoursKey)
-        if legacyHours > 0 {
-            let days = max(1, min(365, Int((legacyHours / 24).rounded())))
-            defaults.set(days, forKey: LitterStore.intervalDaysKey)
-            defaults.removeObject(forKey: LitterStore.legacyIntervalHoursKey)
-            return days
-        }
-
-        return defaultIntervalDays
-    }
-
     private func persistSettings() {
-        LitterStore.defaults.set(intervalDays, forKey: LitterStore.intervalDaysKey)
+        persist()
     }
 
     // MARK: - 读写
 
     public func load() {
-        var loaded: [CatLitterRecord] = []
-        if let data = try? Data(contentsOf: recordsURL),
-           let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
-            loaded = decoded
-        } else if let data = LitterStore.defaults.data(forKey: LitterStore.snapshotKey),
-                  let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
-            loaded = decoded
-        }
-        // 顺序以文件里保存的用户拖拽结果为准，不按时间重排。
-        records = loaded
-        statistics = LitterStatistics.make(from: records, calendar: calendar)
+        isRestoring = true
+        restore()
+        isRestoring = false
     }
 
+    /// 记录与间隔一次性落到同一个状态文件，小组件读到的永远是同一份。
     private func persist() {
-        let snapshot = records
-        let url = recordsURL
-        queue.async {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            try? data.write(to: url, options: .atomic)
-            LitterStore.defaults.set(data, forKey: LitterStore.snapshotKey)
-        }
+        let state = LitterState(records: records, intervalDays: intervalDays, updatedAt: Date())
+        LitterStateFile.write(state)
+        WidgetRefresh.poke()
     }
 
     // MARK: - 变更
@@ -128,14 +121,12 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
-        WidgetRefresh.poke()
     }
 
     /// 拖拽排序，顺序写回文件。
     public func move(from source: IndexSet, to destination: Int) {
         records.move(fromOffsets: source, toOffset: destination)
         persist()
-        WidgetRefresh.poke()
     }
 
     public func delete(_ record: CatLitterRecord) {
@@ -143,7 +134,6 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
-        WidgetRefresh.poke()
     }
 
     public func delete(at offsets: IndexSet) {
@@ -152,7 +142,6 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
-        WidgetRefresh.poke()
     }
 
     public func update(_ record: CatLitterRecord) {
@@ -161,7 +150,6 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
-        WidgetRefresh.poke()
     }
 
     public func clearAll() {
@@ -169,7 +157,6 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.cancelAll()
-        WidgetRefresh.poke()
     }
 
     private func refresh() {

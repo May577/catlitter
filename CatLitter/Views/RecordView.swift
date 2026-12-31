@@ -233,6 +233,9 @@ struct RecordView: View {
             diagnosticRow("浅色截图", WidgetBackgroundStore.shared.hasImage(dark: false) ? "已存" : "缺")
             diagnosticRow("深色截图", WidgetBackgroundStore.shared.hasImage(dark: true) ? "已存" : "缺")
             diagnosticRow("记录数", "\(store.records.count)")
+            diagnosticRow("共享间隔", "\(store.intervalDays) 天")
+            diagnosticRow("状态文件", LitterStateFile.url.lastPathComponent + (LitterStateFile.read() == nil ? "（缺）" : "（在）"))
+            diagnosticRow("裁剪参数", WidgetBackgroundStore.shared.params.debugSummary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .liquidGlass(cornerRadius: 18, tint: .white.opacity(0.05), padding: 12)
