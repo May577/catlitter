@@ -26,6 +26,7 @@ struct LitterStatsView: View {
 
             ScrollView {
                 VStack(spacing: 18) {
+                    header
                     rangePicker
                     summaryCard
                     chartCard
@@ -36,6 +37,17 @@ struct LitterStatsView: View {
                 .padding(.bottom, 36)
             }
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("💩").font(.system(size: 20))
+            Text("踩屎统计")
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var rangePicker: some View {

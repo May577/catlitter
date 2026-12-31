@@ -6,7 +6,7 @@ import Combine
 /// 正式读写只走 App Group 容器，让主 App 与小组件读同一份数据。
 /// 容器不可用时退回临时目录，仅供预览与占位，不参与正式持久化。
 public final class LitterStore: ObservableObject {
-    public static let appGroup = "group.com.catlitter.shared"
+    public static let appGroup = "group.com.caishidawang.shared"
     public static let snapshotKey = "catlitter.snapshot"
     public static let intervalDaysKey = "catlitter.intervalDays"
     /// 旧版本按小时存的字段，读到后按 hours / 24 换算成天。
@@ -105,7 +105,8 @@ public final class LitterStore: ObservableObject {
                   let decoded = try? JSONDecoder().decode([CatLitterRecord].self, from: data) {
             loaded = decoded
         }
-        records = loaded.sorted { $0.date > $1.date }
+        // 顺序以文件里保存的用户拖拽结果为准，不按时间重排。
+        records = loaded
         statistics = LitterStatistics.make(from: records, calendar: calendar)
     }
 
@@ -123,10 +124,15 @@ public final class LitterStore: ObservableObject {
 
     public func add(date: Date = Date(), note: String = "") {
         records.insert(CatLitterRecord(date: date, note: note), at: 0)
-        records.sort { $0.date > $1.date }
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
+    }
+
+    /// 拖拽排序，顺序写回文件。
+    public func move(from source: IndexSet, to destination: Int) {
+        records.move(fromOffsets: source, toOffset: destination)
+        persist()
     }
 
     public func delete(_ record: CatLitterRecord) {
@@ -147,7 +153,6 @@ public final class LitterStore: ObservableObject {
     public func update(_ record: CatLitterRecord) {
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
         records[index] = record
-        records.sort { $0.date > $1.date }
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
@@ -166,9 +171,17 @@ public final class LitterStore: ObservableObject {
 
     // MARK: - 派生值
 
-    public var lastRecord: CatLitterRecord? { records.first }
+    public var lastRecord: CatLitterRecord? {
+        guard let latest = latestTimestamp else { return nil }
+        return records.first { $0.timestamp == latest }
+    }
 
-    public var lastDate: Date? { records.first?.date }
+    /// 最近一次记录的时间，与列表顺序无关。
+    public var latestTimestamp: Date? {
+        records.map(\.timestamp).max()
+    }
+
+    public var lastDate: Date? { latestTimestamp }
 
     /// 距上次换砂已经过去多久。
     public var elapsedSinceLast: TimeInterval? {

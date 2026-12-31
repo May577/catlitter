@@ -1,16 +1,23 @@
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject private var store: LitterStore
-
     var body: some View {
         TabView {
             RecordView()
-                .tabItem { Label("记录", systemImage: "drop.fill") }
+                .tabItem {
+                    Image(uiImage: EmojiIcon.poop)
+                    Text("记录")
+                }
             LitterStatsView()
-                .tabItem { Label("统计", systemImage: "chart.bar.fill") }
+                .tabItem {
+                    Image(uiImage: EmojiIcon.render("📊", size: CGSize(width: 30, height: 30), fontSize: 22))
+                    Text("统计")
+                }
             LitterHistoryView()
-                .tabItem { Label("历史", systemImage: "clock.arrow.circlepath") }
+                .tabItem {
+                    Image(uiImage: EmojiIcon.render("📜", size: CGSize(width: 30, height: 30), fontSize: 22))
+                    Text("历史")
+                }
         }
         .accentColor(.cyan)
     }

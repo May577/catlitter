@@ -11,6 +11,12 @@ public struct CatLitterRecord: Codable, Identifiable, Hashable {
         self.date = date
         self.note = note
     }
+
+    /// 时间戳别名，便于外部按时间取值。
+    public var timestamp: Date {
+        get { date }
+        set { date = newValue }
+    }
 }
 
 public enum LitterRange: String, CaseIterable, Identifiable {

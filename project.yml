@@ -30,7 +30,7 @@ targets:
     info:
       path: CatLitter/Info.plist
       properties:
-        CFBundleDisplayName: CatLitter
+        CFBundleDisplayName: 踩屎大王
         CFBundleName: CatLitter
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
@@ -49,13 +49,13 @@ targets:
     settings:
       base:
         PRODUCT_NAME: CatLitter
-        PRODUCT_BUNDLE_IDENTIFIER: com.catlitter.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.caishidawang.app
         CODE_SIGN_ENTITLEMENTS: CatLitter/CatLitter.entitlements
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         CODE_SIGN_STYLE: Manual
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
@@ -77,10 +77,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: CatLitterWidget
-        PRODUCT_BUNDLE_IDENTIFIER: com.catlitter.app.widget
+        PRODUCT_BUNDLE_IDENTIFIER: com.caishidawang.app.widget
         INFOPLIST_FILE: CatLitterWidget/Info.plist
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: CatLitter
+        INFOPLIST_KEY_CFBundleDisplayName: 踩屎大王
         CODE_SIGN_ENTITLEMENTS: CatLitterWidget/CatLitterWidget.entitlements
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO

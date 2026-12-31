@@ -6,16 +6,8 @@ struct LitterHistoryView: View {
     @State private var editing: CatLitterRecord?
     @State private var confirmClear = false
 
-    private var grouped: [(day: Date, items: [CatLitterRecord])] {
-        var order: [Date] = []
-        var map: [Date: [CatLitterRecord]] = [:]
-        let calendar = Calendar.current
-        for record in store.records {
-            let day = calendar.startOfDay(for: record.date)
-            if map[day] == nil { order.append(day) }
-            map[day, default: []].append(record)
-        }
-        return order.map { ($0, map[$0] ?? []) }
+    init() {
+        UITableView.appearance().backgroundColor = .clear
     }
 
     var body: some View {
@@ -39,6 +31,12 @@ struct LitterHistoryView: View {
             }
             .navigationTitle("历史记录")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if !store.records.isEmpty {
+                        EditButton()
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         confirmClear = true
@@ -71,9 +69,7 @@ struct LitterHistoryView: View {
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: "tray")
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(.white.opacity(0.35))
+            Text("💩").font(.system(size: 40))
             Text("还没有记录")
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundColor(.white.opacity(0.55))
@@ -84,47 +80,64 @@ struct LitterHistoryView: View {
     }
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 14) {
-                ForEach(grouped, id: \.day) { group in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(LitterFormat.day(group.day))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.55))
-                            Spacer()
-                            Text("\(group.items.count) 次")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundColor(.white.opacity(0.35))
-                        }
-                        .padding(.horizontal, 4)
-
-                        ForEach(group.items) { record in
-                            row(record)
+        List {
+            ForEach(store.records) { record in
+                row(record)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            store.delete(record)
+                            toast.show("已删除", symbol: "trash.fill")
+                        } label: {
+                            Label("删除", systemImage: "trash")
                         }
                     }
-                }
+                    .contextMenu {
+                        Button {
+                            editing = record
+                        } label: {
+                            Label("编辑", systemImage: "slider.horizontal.3")
+                        }
+                        Button(role: .destructive) {
+                            store.delete(record)
+                            toast.show("已删除", symbol: "trash.fill")
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                    }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 36)
+            .onMove { source, destination in
+                store.move(from: source, to: destination)
+            }
+            .onDelete { offsets in
+                store.delete(at: offsets)
+                toast.show("已删除", symbol: "trash.fill")
+            }
         }
+        .listStyle(.plain)
+        .animation(Easing.smooth, value: store.records)
+        .padding(.top, 4)
     }
 
     private func row(_ record: CatLitterRecord) -> some View {
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(.cyan.opacity(0.16)).frame(width: 34, height: 34)
-                Image(systemName: "drop.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.cyan)
+                Text("💩").font(.system(size: 15))
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(LitterFormat.time(record.date))
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
+                HStack(spacing: 6) {
+                    Text(LitterFormat.day(record.date))
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.45))
+                    Text(LitterFormat.time(record.date))
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                        .monospacedDigit()
+                }
                 if !record.note.isEmpty {
                     Text(record.note)
                         .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -146,14 +159,6 @@ struct LitterHistoryView: View {
             .buttonStyle(.plain)
         }
         .liquidGlass(cornerRadius: 18, tint: .cyan.opacity(0.08), padding: 12)
-        .contextMenu {
-            Button(role: .destructive) {
-                store.delete(record)
-                toast.show("已删除", symbol: "trash.fill")
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-        }
     }
 }
 
