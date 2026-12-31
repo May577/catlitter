@@ -9,6 +9,8 @@ struct CatLitterEntry: TimelineEntry {
     let total: Int
     let nextDate: Date?
     let intervalDays: Int
+    /// 背景清单版本号，变化时强制重建视图。
+    let backgroundVersion: Int
 }
 
 struct CatLitterProvider: TimelineProvider {
@@ -31,13 +33,15 @@ struct CatLitterProvider: TimelineProvider {
             monthCount: stats.last30Days,
             total: stats.total,
             nextDate: next,
-            intervalDays: intervalDays
+            intervalDays: intervalDays,
+            backgroundVersion: WidgetBackgroundStore.shared.manifest.version
         )
     }
 
     func placeholder(in context: Context) -> CatLitterEntry {
         CatLitterEntry(date: Date(), lastDate: nil, todayCount: 0, monthCount: 0,
-                       total: 0, nextDate: nil, intervalDays: LitterStore.defaultIntervalDays)
+                       total: 0, nextDate: nil, intervalDays: LitterStore.defaultIntervalDays,
+                       backgroundVersion: 0)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CatLitterEntry) -> Void) {
@@ -58,7 +62,12 @@ struct CatLitterProvider: TimelineProvider {
             entries.append(makeEntry(at: fallback))
         }
 
-        completion(Timeline(entries: entries, policy: .after(fallback)))
+        // 刚保存过就快速重载，绕开 iOS 15 对旧时间线的复用。
+        let recentlySaved = Date().timeIntervalSince(WidgetBackgroundStore.shared.manifest.updatedAt) < 60
+        let policy: TimelineReloadPolicy = recentlySaved
+            ? .after(Date().addingTimeInterval(2))
+            : .after(fallback)
+        completion(Timeline(entries: entries, policy: policy))
     }
 }
 
@@ -83,6 +92,11 @@ struct CatLitterWidgetEntryView: View {
     }
 
     var body: some View {
+        contentBody
+            .id(entry.backgroundVersion)
+    }
+
+    @ViewBuilder private var contentBody: some View {
         if #available(iOS 17.0, *) {
             core.containerBackground(for: .widget) {
                 Color.black

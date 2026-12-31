@@ -17,15 +17,21 @@ struct WidgetBackgroundView: View {
     private var familyAspect: CGFloat { familyIndex == 0 ? 1.0 : 2.06 }
 
     private var editingImage: UIImage? {
-        WidgetBackgroundStore.shared.load(dark: editingDark)
+        WidgetBackgroundStore.shared.load(dark: editingDark)?.image
     }
 
     private var previewCrop: WidgetCropResult? {
-        WidgetBackgroundStore.shared.crop(
-            dark: previewDark,
-            aspect: familyAspect,
-            params: WidgetCropParams(rect: rect)
-        )
+        WidgetBackgroundStore.shared.crop(dark: previewDark, aspect: familyAspect)
+    }
+
+    private var manifest: WidgetBackgroundManifest {
+        WidgetBackgroundStore.shared.manifest
+    }
+
+    private var manifestSummary: String {
+        let light = manifest.lightFileName ?? "无"
+        let dark = manifest.darkFileName ?? "无"
+        return "版本 v\(manifest.version) · 浅色 \(light) · 深色 \(dark)"
     }
 
     var body: some View {
@@ -175,7 +181,7 @@ struct WidgetBackgroundView: View {
             ScreenshotCropEditor(image: editingImage,
                                  imageRevision: revision,
                                  rect: $rect) {
-                WidgetBackgroundStore.shared.rect = rect
+                commitRect()
             }
             .frame(height: 360)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -202,6 +208,11 @@ struct WidgetBackgroundView: View {
         .liquidGlass(cornerRadius: 20, tint: .purple.opacity(0.12), padding: 14)
     }
 
+    private func commitRect() {
+        WidgetBackgroundStore.shared.rect = rect
+        revision += 1
+    }
+
     private func sliderRow(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -219,6 +230,9 @@ struct WidgetBackgroundView: View {
                 }
             }
             .accentColor(.cyan)
+            .onChange(of: value.wrappedValue) { _ in
+                WidgetBackgroundStore.shared.rect = rect
+            }
         }
     }
 
@@ -254,10 +268,15 @@ struct WidgetBackgroundView: View {
                 Spacer()
             }
 
-            Text(previewCrop?.debugText ?? "未设置截图，回退深色渐变")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundColor(.white.opacity(0.42))
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(previewCrop?.debugText ?? "未设置截图，回退深色渐变")
+                Text(manifestSummary)
+                Text("桌面按系统明暗选图：深色壁纸读深色文件，浅色壁纸读浅色文件。只设了一张时两种模式共用这一张。")
+                    .foregroundColor(.white.opacity(0.32))
+            }
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .foregroundColor(.white.opacity(0.42))
+            .fixedSize(horizontal: false, vertical: true)
 
             Text("桌面组件与这里用同一条裁剪路径、同一张图、同一组归一化参数。")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -323,7 +342,8 @@ struct WidgetBackgroundView: View {
     private var saveRow: some View {
         Button {
             WidgetBackgroundStore.shared.rect = rect
-            toast.show("已保存并刷新组件", symbol: "checkmark.circle.fill")
+            revision += 1
+            toast.show("已保存 v\(WidgetBackgroundStore.shared.manifest.version) 并刷新组件", symbol: "checkmark.circle.fill")
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.arrow.down")

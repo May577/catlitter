@@ -1,14 +1,16 @@
 import Foundation
 import WidgetKit
 
-/// 任何写操作之后都戳桌面组件：按 kind 命中 + 全量，再延时补一次，避开系统的刷新合并。
+/// 写操作之后连续戳几次：0、0.3 秒、1 秒，避开 WidgetKit 的刷新合并与 iOS 15 的旧时间线复用。
 enum WidgetRefresh {
     static let kind = "CatLitterWidget"
 
     static func poke() {
         fire()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            fire()
+        for delay in [0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                fire()
+            }
         }
     }
 
