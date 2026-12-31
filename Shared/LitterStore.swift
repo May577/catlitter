@@ -31,6 +31,7 @@ public final class LitterStore: ObservableObject {
             guard intervalDays != oldValue else { return }
             persistSettings()
             LitterNotificationScheduler.shared.reschedule(store: self)
+            WidgetRefresh.poke()
         }
     }
 
@@ -127,12 +128,14 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
+        WidgetRefresh.poke()
     }
 
     /// 拖拽排序，顺序写回文件。
     public func move(from source: IndexSet, to destination: Int) {
         records.move(fromOffsets: source, toOffset: destination)
         persist()
+        WidgetRefresh.poke()
     }
 
     public func delete(_ record: CatLitterRecord) {
@@ -140,6 +143,7 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
+        WidgetRefresh.poke()
     }
 
     public func delete(at offsets: IndexSet) {
@@ -148,6 +152,7 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
+        WidgetRefresh.poke()
     }
 
     public func update(_ record: CatLitterRecord) {
@@ -156,6 +161,7 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.reschedule(store: self)
+        WidgetRefresh.poke()
     }
 
     public func clearAll() {
@@ -163,6 +169,7 @@ public final class LitterStore: ObservableObject {
         refresh()
         persist()
         LitterNotificationScheduler.shared.cancelAll()
+        WidgetRefresh.poke()
     }
 
     private func refresh() {

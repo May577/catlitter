@@ -243,8 +243,10 @@ struct WidgetBackgroundView: View {
                         .foregroundColor(.white.opacity(0.7))
                 }
                 Text(previewElapsed)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(2)
                 if image == nil {
                     Text("未设置截图，使用默认渐变")
                         .font(.system(size: 9, weight: .medium, design: .rounded))
@@ -267,8 +269,7 @@ struct WidgetBackgroundView: View {
     private var previewElapsed: String {
         guard let last = store.lastDate else { return "还没有记录" }
         let remaining = (last.addingTimeInterval(Double(store.intervalDays) * 86400)).timeIntervalSinceNow
-        return remaining <= 0 ? "已超时 \(LitterFormat.dayCountdown(remaining))"
-                              : "还有 \(LitterFormat.dayCountdown(remaining))"
+        return LitterFormat.countdown(remaining).headline
     }
 
     private var colorSchemeIsDark: Bool {

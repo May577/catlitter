@@ -98,17 +98,60 @@ public struct LitterStatistics: Codable, Hashable {
     }
 }
 
+/// 倒计时的整数表达，App、预览与小组件共用同一套文案。
+public struct LitterCountdown: Equatable {
+    /// 大字里的数字，缺省时说明不足一天。
+    public let number: Int?
+    /// 前缀：「还有」「已超时」「不足 1 天」。
+    public let prefix: String
+    public let isOverdue: Bool
+    /// 完整一句话，如「还有 21 天换猫砂」。
+    public let headline: String
+
+    public static let none = LitterCountdown(number: nil, prefix: "", isOverdue: false, headline: "还没有记录")
+}
+
 public enum LitterFormat {
-    /// 以天为单位的倒计时，保留一位小数。
-    public static func dayCountdown(_ seconds: TimeInterval) -> String {
-        guard seconds.isFinite else { return "—" }
-        return String(format: "%.1f 天", abs(seconds) / 86400)
+    /// 剩余秒数 → 整数倒计时。
+    /// - 剩余不足一天：不足 1 天换猫砂
+    /// - 剩余一天以上：还有 N 天换猫砂（ceil，至少 1）
+    /// - 已超时：已超时 N 天换猫砂（ceil，至少 1，避免 0 天）
+    public static func countdown(_ seconds: TimeInterval) -> LitterCountdown {
+        guard seconds.isFinite else {
+            return LitterCountdown(number: nil, prefix: "", isOverdue: false, headline: "—")
+        }
+        if seconds > 0 {
+            if seconds < 86400 {
+                return LitterCountdown(number: nil,
+                                       prefix: "不足 1 天",
+                                       isOverdue: false,
+                                       headline: "不足 1 天换猫砂")
+            }
+            let days = max(1, Int((seconds / 86400).rounded(.up)))
+            return LitterCountdown(number: days,
+                                   prefix: "还有",
+                                   isOverdue: false,
+                                   headline: "还有 \(days) 天换猫砂")
+        }
+        let overdueDays = max(1, Int((abs(seconds) / 86400).rounded(.up)))
+        return LitterCountdown(number: overdueDays,
+                               prefix: "已超时",
+                               isOverdue: true,
+                               headline: "已超时 \(overdueDays) 天换猫砂")
     }
 
-    /// 以天为单位的间隔，保留一位小数。
+    /// 兼容旧调用：整数天数文案。
+    public static func dayCountdown(_ seconds: TimeInterval) -> String {
+        let value = countdown(seconds)
+        guard let number = value.number else { return value.prefix }
+        return "\(value.prefix) \(number) 天"
+    }
+
+    /// 以天为单位的间隔，整数。
     public static func days(_ interval: TimeInterval) -> String {
         guard interval.isFinite else { return "—" }
-        return String(format: "%.1f 天", interval / 86400)
+        let value = max(0, Int((interval / 86400).rounded(.down)))
+        return "\(value) 天"
     }
 
     public static func duration(_ seconds: TimeInterval) -> String {

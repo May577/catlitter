@@ -63,6 +63,7 @@ public final class WidgetBackgroundStore {
         }
         set {
             UserDefaults(suiteName: LitterStore.appGroup)?.set(newValue.rawValue, forKey: Self.positionKey)
+            WidgetRefresh.poke()
         }
     }
 
@@ -75,6 +76,7 @@ public final class WidgetBackgroundStore {
         guard let data = image.jpegData(compressionQuality: 0.92) else { return false }
         do {
             try data.write(to: Self.fileURL(dark: dark), options: .atomic)
+            WidgetRefresh.poke()
             return true
         } catch {
             return false
@@ -88,6 +90,7 @@ public final class WidgetBackgroundStore {
 
     public func clear(dark: Bool) {
         try? FileManager.default.removeItem(at: Self.fileURL(dark: dark))
+        WidgetRefresh.poke()
     }
 
     /// 从整屏截图里裁出组件区域。

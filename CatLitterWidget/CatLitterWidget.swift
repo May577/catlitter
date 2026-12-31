@@ -149,12 +149,12 @@ struct CatLitterWidgetEntryView: View {
             }
 
             if let remaining {
-                Text(isOverdue ? "已超时 \(LitterFormat.dayCountdown(remaining))"
-                               : "还有 \(LitterFormat.dayCountdown(remaining))")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                let countdown = LitterFormat.countdown(remaining)
+                Text(countdown.headline)
+                    .font(.system(size: countdown.number == nil ? 15 : 19, weight: .bold, design: .rounded))
                     .foregroundColor(isOverdue ? Color(red: 1.0, green: 0.44, blue: 0.44) : .white)
-                    .minimumScaleFactor(0.55)
-                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(2)
 
                 if let next = entry.nextDate {
                     Text("下次 \(LitterFormat.day(next)) \(LitterFormat.time(next))")

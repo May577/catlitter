@@ -32,10 +32,11 @@ struct RecordView: View {
                     actionButton
                     intervalCard
                     backgroundEntry
+                    diagnosticsCard
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
-                .padding(.bottom, 36)
+                .padding(.bottom, 118)
             }
         }
         .onReceive(ticker) { now = $0 }
@@ -77,8 +78,7 @@ struct RecordView: View {
 
             if let remaining {
                 CountdownFlow(
-                    title: isOverdue ? "已超时" : "还有",
-                    value: LitterFormat.dayCountdown(remaining),
+                    countdown: LitterFormat.countdown(remaining),
                     color: isOverdue ? Color(red: 1.0, green: 0.42, blue: 0.42) : .white
                 )
                 Text(remainingDetail(remaining))
@@ -114,7 +114,7 @@ struct RecordView: View {
 
     private func remainingDetail(_ remaining: TimeInterval) -> String {
         if remaining <= 0 {
-            return "下次时间已过 \(LitterFormat.dayCountdown(remaining))，记得换掉"
+            return "下次时间已过 \(abs(Int((remaining / 86400).rounded(.up)))) 天，记得换掉"
         }
         return "每隔 \(store.intervalDays) 天提醒一次"
     }
@@ -221,6 +221,35 @@ struct RecordView: View {
             .liquidGlass(cornerRadius: 20, tint: .cyan.opacity(0.1), padding: 14)
         }
         .buttonStyle(.plain)
+    }
+
+    private var diagnosticsCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("数据诊断")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundColor(.white.opacity(0.6))
+            diagnosticRow("App Group", store.isUsingAppGroup ? "可用" : "容器未打通")
+            diagnosticRow("容器", store.containerDirectory.path)
+            diagnosticRow("浅色截图", WidgetBackgroundStore.shared.hasImage(dark: false) ? "已存" : "缺")
+            diagnosticRow("深色截图", WidgetBackgroundStore.shared.hasImage(dark: true) ? "已存" : "缺")
+            diagnosticRow("记录数", "\(store.records.count)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlass(cornerRadius: 18, tint: .white.opacity(0.05), padding: 12)
+    }
+
+    private func diagnosticRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(title)
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundColor(.white.opacity(0.38))
+                .frame(width: 56, alignment: .leading)
+            Text(value)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.62))
+                .lineLimit(2)
+                .truncationMode(.middle)
+        }
     }
 
     private var backgroundSummary: String {

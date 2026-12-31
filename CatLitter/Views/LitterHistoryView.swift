@@ -8,6 +8,10 @@ struct LitterHistoryView: View {
 
     init() {
         UITableView.appearance().backgroundColor = .clear
+        UITableViewCell.appearance().backgroundColor = .clear
+        UIScrollView.appearance().backgroundColor = .clear
+        UINavigationBar.appearance().backgroundColor = .clear
+        UINavigationBar.appearance().isTranslucent = true
     }
 
     var body: some View {
@@ -83,23 +87,10 @@ struct LitterHistoryView: View {
         List {
             ForEach(store.records) { record in
                 row(record)
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(card(for: record))
                     .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            store.delete(record)
-                            toast.show("已删除", symbol: "trash.fill")
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                    }
-                    .contextMenu {
-                        Button {
-                            editing = record
-                        } label: {
-                            Label("编辑", systemImage: "slider.horizontal.3")
-                        }
                         Button(role: .destructive) {
                             store.delete(record)
                             toast.show("已删除", symbol: "trash.fill")
@@ -117,8 +108,28 @@ struct LitterHistoryView: View {
             }
         }
         .listStyle(.plain)
-        .animation(Easing.smooth, value: store.records)
-        .padding(.top, 4)
+        .background(Color.clear)
+        .safeAreaInset(edge: .bottom) {
+            Color.clear.frame(height: 104)
+        }
+    }
+
+    private func card(for record: CatLitterRecord) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.cyan.opacity(0.10), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+        )
+        .padding(.vertical, 1)
     }
 
     private func row(_ record: CatLitterRecord) -> some View {
@@ -158,7 +169,10 @@ struct LitterHistoryView: View {
             }
             .buttonStyle(.plain)
         }
-        .liquidGlass(cornerRadius: 18, tint: .cyan.opacity(0.08), padding: 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
     }
 }
 

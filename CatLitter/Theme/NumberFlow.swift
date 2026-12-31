@@ -32,31 +32,49 @@ struct NumberFlowUnit: View {
     }
 }
 
-/// 带单位前缀的倒计时数字，沿用同一套滚动动效。
+/// 倒计时大字：整数天数，沿用 NumberFlow 的滚动动效。
 struct CountdownFlow: View {
-    let title: String
-    let value: String
+    let countdown: LitterCountdown
     var color: Color = .white
 
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundColor(color.opacity(0.65))
+    private var unitColor: Color { color.opacity(0.72) }
 
-            Text(value)
-                .font(.system(size: 46, weight: .bold, design: .rounded))
-                .foregroundColor(color)
-                .monospacedDigit()
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-                .id(value)
-                .transition(.asymmetric(
-                    insertion: .move(edge: .top).combined(with: .opacity),
-                    removal: .move(edge: .bottom).combined(with: .opacity)
-                ))
-                .animation(Easing.spring, value: value)
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if let number = countdown.number {
+                Text(countdown.prefix)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundColor(unitColor)
+
+                Text("\(number)")
+                    .font(.system(size: 46, weight: .bold, design: .rounded))
+                    .foregroundColor(color)
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .id(number)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .top).combined(with: .opacity),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
+
+                Text("天换猫砂")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundColor(unitColor)
+            } else {
+                Text(countdown.headline)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundColor(color)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .id(countdown.headline)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .top).combined(with: .opacity),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
+            }
         }
+        .animation(Easing.spring, value: countdown)
     }
 }
 

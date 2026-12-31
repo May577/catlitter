@@ -51,13 +51,37 @@ jobs:
             build 2>&1 | tee build.log
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | tail -40
 
-      - name: Package unsigned IPA
+      - name: Package IPA and embed entitlements
         run: |
+          set -euo pipefail
           APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name 'CatLitter.app' -print -quit)"
           test -n "$APP"
           test -d "$APP/PlugIns/CatLitterWidget.appex"
+
+          rm -rf out
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
+          TARGET="out/Payload/CatLitter.app"
+
+          echo "== ad-hoc sign widget extension with entitlements =="
+          codesign -f -s - --timestamp=none \
+            --entitlements CatLitterWidget/CatLitterWidget.entitlements \
+            "$TARGET/PlugIns/CatLitterWidget.appex"
+
+          echo "== ad-hoc sign app with entitlements =="
+          codesign -f -s - --timestamp=none \
+            --entitlements CatLitter/CatLitter.entitlements \
+            "$TARGET"
+
+          echo "== verify embedded entitlements =="
+          codesign -d --entitlements :- "$TARGET" 2>/dev/null | tee app_entitlements.out >/dev/null || true
+          codesign -d --entitlements :- "$TARGET/PlugIns/CatLitterWidget.appex" 2>/dev/null | tee widget_entitlements.out >/dev/null || true
+          cat app_entitlements.out
+          cat widget_entitlements.out
+          grep -q "group.com.caishidawang.shared" app_entitlements.out
+          grep -q "group.com.caishidawang.shared" widget_entitlements.out
+          echo "entitlements present in both binaries"
+
           cd out
           zip -qry CatLitter-unsigned.ipa Payload
           ls -l CatLitter-unsigned.ipa
@@ -70,5 +94,7 @@ jobs:
           path: |
             out/CatLitter-unsigned.ipa
             build.log
+            app_entitlements.out
+            widget_entitlements.out
           if-no-files-found: warn
           retention-days: 14
