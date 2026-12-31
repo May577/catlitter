@@ -6,22 +6,25 @@ struct WidgetBackgroundView: View {
     @EnvironmentObject private var toast: ToastCenter
     @Environment(\.presentationMode) private var presentationMode
 
-    @State private var params: WidgetCropParams = WidgetBackgroundStore.shared.params
+    @State private var rect: WidgetCropRect = WidgetBackgroundStore.shared.rect
     @State private var pickingDark = false
     @State private var showPicker = false
+    @State private var editingDark = true
     @State private var familyIndex = 0
     @State private var previewDark = true
     @State private var revision = 0
 
     private var familyAspect: CGFloat { familyIndex == 0 ? 1.0 : 2.06 }
-    private var familyWidthRatio: CGFloat { familyIndex == 0 ? 0.42 : 0.90 }
+
+    private var editingImage: UIImage? {
+        WidgetBackgroundStore.shared.load(dark: editingDark)
+    }
 
     private var previewCrop: WidgetCropResult? {
         WidgetBackgroundStore.shared.crop(
             dark: previewDark,
             aspect: familyAspect,
-            widthRatio: familyWidthRatio,
-            params: params
+            params: WidgetCropParams(rect: rect)
         )
     }
 
@@ -34,8 +37,7 @@ struct WidgetBackgroundView: View {
                     VStack(spacing: 18) {
                         hintCard
                         pickerCard
-                        positionCard
-                        adjustCard
+                        cropEditorCard
                         previewCard
                         saveRow
                     }
@@ -55,8 +57,9 @@ struct WidgetBackgroundView: View {
                 ScreenshotPicker { image in
                     let saved = WidgetBackgroundStore.shared.save(image, dark: pickingDark)
                     if saved {
+                        editingDark = pickingDark
                         revision += 1
-                        toast.show(pickingDark ? "深色背景已保存" : "浅色背景已保存")
+                        toast.show(pickingDark ? "深色截图已保存" : "浅色截图已保存")
                     } else {
                         toast.show("保存失败", symbol: "exclamationmark.triangle.fill")
                     }
@@ -69,7 +72,7 @@ struct WidgetBackgroundView: View {
         .navigationViewStyle(.stack)
         .toastOverlay()
         .onAppear {
-            params = WidgetBackgroundStore.shared.params
+            rect = WidgetBackgroundStore.shared.rect
         }
     }
 
@@ -81,7 +84,7 @@ struct WidgetBackgroundView: View {
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
             }
-            Text("设置 > 墙纸 > 关闭「视角缩放」。最好翻到一个还没放这个组件、也没图标的空白主屏页再截，这样裁出来的区域干净，不会把旧组件或图标截进去。")
+            Text("设置 > 墙纸 > 关闭「视角缩放」。截图里不要包含这个小组件本身 —— 先删掉它，或者翻到一个空白主屏页再截。")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundColor(.white.opacity(0.58))
                 .fixedSize(horizontal: false, vertical: true)
@@ -122,7 +125,7 @@ struct WidgetBackgroundView: View {
                 Text(title)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
-                Text(hasImage ? "已设置" : "未设置")
+                Text(hasImage ? (editingDark == dark ? "已设置 · 正在编辑" : "已设置") : "未设置")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundColor(.white.opacity(0.45))
             }
@@ -148,65 +151,55 @@ struct WidgetBackgroundView: View {
                 .buttonStyle(.plain)
             }
         }
-    }
-
-    private var positionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("快速位置")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.7))
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ForEach(WidgetBackgroundPosition.allCases) { item in
-                    Button {
-                        params.position = item
-                        withAnimation(Easing.quick) { revision += 1 }
-                    } label: {
-                        Text(item.title)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundColor(params.position == item ? .black : .white.opacity(0.75))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(params.position == item ? Color.cyan : Color.white.opacity(0.07))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if hasImage { editingDark = dark }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(cornerRadius: 20, tint: .purple.opacity(0.12), padding: 14)
     }
 
-    private var adjustCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private var cropEditorCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("微调")
+                Text("拖动框对齐组件位置")
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundColor(.white.opacity(0.7))
                 Spacer()
-                Button("复位") {
-                    params = WidgetCropParams(position: params.position)
-                    withAnimation(Easing.quick) { revision += 1 }
+                Picker("图", selection: $editingDark) {
+                    Text("浅").tag(false)
+                    Text("深").tag(true)
                 }
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundColor(.cyan)
+                .pickerStyle(.segmented)
+                .frame(width: 96)
             }
 
-            sliderRow(title: "左右偏移", value: $params.offsetX, range: -0.5...0.5)
-            sliderRow(title: "上下偏移", value: $params.offsetY, range: -0.5...0.5)
-            sliderRow(title: "缩放", value: $params.zoom, range: 0.5...2.5)
-
-            if let rect = previewCrop?.rect {
-                Text("裁剪区域 x\(Int(rect.origin.x)) y\(Int(rect.origin.y)) w\(Int(rect.width)) h\(Int(rect.height))")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.42))
+            ScreenshotCropEditor(image: editingImage,
+                                 imageRevision: revision,
+                                 rect: $rect) {
+                WidgetBackgroundStore.shared.rect = rect
             }
+            .frame(height: 360)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            )
+
+            sliderRow(title: "框宽", value: Binding(
+                get: { rect.w },
+                set: { rect.w = min(max(0.05, $0), 1 - rect.x) }
+            ), range: 0.05...1.0)
+
+            sliderRow(title: "框高", value: Binding(
+                get: { rect.h },
+                set: { rect.h = min(max(0.02, $0), 1 - rect.y) }
+            ), range: 0.02...1.0)
+
+            Text(rect.debugText)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.42))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(cornerRadius: 20, tint: .cyan.opacity(0.1), padding: 14)
+        .liquidGlass(cornerRadius: 20, tint: .purple.opacity(0.12), padding: 14)
     }
 
     private func sliderRow(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
@@ -216,17 +209,16 @@ struct WidgetBackgroundView: View {
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundColor(.white.opacity(0.55))
                 Spacer()
-                Text(String(format: "%.2f", value.wrappedValue))
+                Text(String(format: "%.3f", value.wrappedValue))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundColor(.white.opacity(0.7))
             }
             Slider(value: value, in: range) { editing in
-                if !editing { revision += 1 }
+                if !editing {
+                    WidgetBackgroundStore.shared.rect = rect
+                }
             }
             .accentColor(.cyan)
-            .onChange(of: value.wrappedValue) { _ in
-                revision += 1
-            }
         }
     }
 
@@ -262,12 +254,12 @@ struct WidgetBackgroundView: View {
                 Spacer()
             }
 
-            Text(previewCrop?.debugText ?? "未设置截图，使用默认深色渐变")
+            Text(previewCrop?.debugText ?? "未设置截图，回退深色渐变")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundColor(.white.opacity(0.42))
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("桌面与这里用的是同一个裁剪函数、同一张截图、同一组参数，看到什么样装上去就是什么样。")
+            Text("桌面组件与这里用同一条裁剪路径、同一张图、同一组归一化参数。")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundColor(.white.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
@@ -277,6 +269,7 @@ struct WidgetBackgroundView: View {
     }
 
     private var previewTile: some View {
+        let width: CGFloat = familyIndex == 0 ? 150 : 300
         let height: CGFloat = familyIndex == 0 ? 150 : 150 / 1.03
 
         return ZStack(alignment: .topLeading) {
@@ -284,9 +277,8 @@ struct WidgetBackgroundView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: familyIndex == 0 ? 150 : 300, height: height)
+                    .frame(width: width, height: height)
                     .clipped()
-                Color.black.opacity(0.30)
             } else {
                 LinearGradient(
                     colors: [Color(red: 0.06, green: 0.12, blue: 0.17), Color(red: 0.02, green: 0.05, blue: 0.09)],
@@ -295,32 +287,31 @@ struct WidgetBackgroundView: View {
                 )
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text("💩").font(.system(size: 10))
                     Text("踩屎大王")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.75))
+                        .foregroundColor(.white.opacity(0.88))
                 }
+                Spacer(minLength: 2)
                 Text(previewElapsed)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: familyIndex == 0 ? 26 : 22, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.35)
                     .lineLimit(2)
-                Text("今日 \(store.statistics.today) · 30 天 \(store.statistics.last30Days)")
+                Spacer(minLength: 2)
+                Text("今日 \(store.statistics.today) · 30天 \(store.statistics.last30Days)")
                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(0.75))
             }
-            .padding(12)
+            .shadow(color: .black.opacity(0.55), radius: 4, x: 0, y: 1)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 12)
         }
-        .frame(width: familyIndex == 0 ? 150 : 300, height: height)
+        .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-        )
         .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
-        .id(revision)
     }
 
     private var previewElapsed: String {
@@ -331,15 +322,136 @@ struct WidgetBackgroundView: View {
 
     private var saveRow: some View {
         Button {
-            WidgetBackgroundStore.shared.params = params
+            WidgetBackgroundStore.shared.rect = rect
             toast.show("已保存并刷新组件", symbol: "checkmark.circle.fill")
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.arrow.down")
-                Text("保存参数并刷新小组件")
+                Text("保存裁剪框并刷新小组件")
             }
         }
         .buttonStyle(LiquidGlassButtonStyle(prominent: true))
+    }
+}
+
+/// 在整张截图上叠一个可拖动、可缩放的框，保存归一化坐标。
+struct ScreenshotCropEditor: View {
+    let image: UIImage?
+    let imageRevision: Int
+    @Binding var rect: WidgetCropRect
+    let onCommit: () -> Void
+
+    @State private var dragStart: WidgetCropRect?
+    @State private var resizeStart: WidgetCropRect?
+
+    var body: some View {
+        GeometryReader { geo in
+            let fit = fittedRect(in: geo.size)
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.35)
+
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundColor(.white.opacity(0.35))
+                        Text("先选一张主屏截图")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundColor(.white.opacity(0.4))
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+
+                if image != nil {
+                    cropBox(fit: fit)
+                }
+            }
+            .id(imageRevision)
+        }
+    }
+
+    private func fittedRect(in container: CGSize) -> CGRect {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            return CGRect(origin: .zero, size: container)
+        }
+        let imageAspect = image.size.width / image.size.height
+        let containerAspect = container.width / max(container.height, 1)
+        if imageAspect > containerAspect {
+            let w = container.width
+            let h = w / imageAspect
+            return CGRect(x: 0, y: (container.height - h) / 2, width: w, height: h)
+        }
+        let h = container.height
+        let w = h * imageAspect
+        return CGRect(x: (container.width - w) / 2, y: 0, width: w, height: h)
+    }
+
+    private func cropBox(fit: CGRect) -> some View {
+        let originX = fit.minX + CGFloat(rect.x) * fit.width
+        let originY = fit.minY + CGFloat(rect.y) * fit.height
+        let width = max(28, CGFloat(rect.w) * fit.width)
+        let height = max(20, CGFloat(rect.h) * fit.height)
+
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(Color.cyan.opacity(0.16))
+                .overlay(Rectangle().strokeBorder(Color.cyan, lineWidth: 1.5))
+                .frame(width: width, height: height)
+                .offset(x: originX, y: originY)
+                .gesture(dragGesture(fit: fit))
+
+            Circle()
+                .fill(Color.cyan)
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.black)
+                )
+                .offset(x: originX + width - 11, y: originY + height - 11)
+                .gesture(resizeGesture(fit: fit))
+        }
+    }
+
+    private func dragGesture(fit: CGRect) -> some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if dragStart == nil { dragStart = rect }
+                guard let base = dragStart, fit.width > 0, fit.height > 0 else { return }
+                let dx = Double(value.translation.width / fit.width)
+                let dy = Double(value.translation.height / fit.height)
+                var next = base
+                next.x = min(max(0, base.x + dx), max(0, 1 - base.w))
+                next.y = min(max(0, base.y + dy), max(0, 1 - base.h))
+                rect = next
+            }
+            .onEnded { _ in
+                dragStart = nil
+                onCommit()
+            }
+    }
+
+    private func resizeGesture(fit: CGRect) -> some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if resizeStart == nil { resizeStart = rect }
+                guard let base = resizeStart, fit.width > 0, fit.height > 0 else { return }
+                let dw = Double(value.translation.width / fit.width)
+                let dh = Double(value.translation.height / fit.height)
+                var next = base
+                next.w = min(max(0.06, base.w + dw), max(0.06, 1 - base.x))
+                next.h = min(max(0.03, base.h + dh), max(0.03, 1 - base.y))
+                rect = next
+            }
+            .onEnded { _ in
+                resizeStart = nil
+                onCommit()
+            }
     }
 }
 

@@ -22,23 +22,20 @@ struct RecordView: View {
     }
 
     var body: some View {
-        ZStack {
-            background
-
-            ScrollView {
-                VStack(spacing: 18) {
-                    countdownCard
-                    statsCard
-                    actionButton
-                    intervalCard
-                    backgroundEntry
-                    diagnosticsCard
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-                .padding(.bottom, 118)
+        ScrollView {
+            VStack(spacing: 18) {
+                countdownCard
+                statsCard
+                actionButton
+                intervalCard
+                backgroundEntry
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 118)
         }
+        .background(background)
+        .overlay(alignment: .top) { topMask }
         .onReceive(ticker) { now = $0 }
         .sheet(isPresented: $showBackground) {
             WidgetBackgroundView()
@@ -223,45 +220,14 @@ struct RecordView: View {
         .buttonStyle(.plain)
     }
 
-    private var diagnosticsCard: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("数据诊断")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.6))
-            diagnosticRow("App Group", store.isUsingAppGroup ? "可用" : "容器未打通")
-            diagnosticRow("容器", store.containerDirectory.path)
-            diagnosticRow("浅色截图", WidgetBackgroundStore.shared.hasImage(dark: false) ? "已存" : "缺")
-            diagnosticRow("深色截图", WidgetBackgroundStore.shared.hasImage(dark: true) ? "已存" : "缺")
-            diagnosticRow("记录数", "\(store.records.count)")
-            diagnosticRow("共享间隔", "\(store.intervalDays) 天")
-            diagnosticRow("状态文件", LitterStateFile.url.lastPathComponent + (LitterStateFile.read() == nil ? "（缺）" : "（在）"))
-            diagnosticRow("裁剪参数", WidgetBackgroundStore.shared.params.debugSummary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .liquidGlass(cornerRadius: 18, tint: .white.opacity(0.05), padding: 12)
-    }
-
-    private func diagnosticRow(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(title)
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundColor(.white.opacity(0.38))
-                .frame(width: 56, alignment: .leading)
-            Text(value)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundColor(.white.opacity(0.62))
-                .lineLimit(2)
-                .truncationMode(.middle)
-        }
-    }
-
     private var backgroundSummary: String {
-        let store = WidgetBackgroundStore.shared
-        let light = store.hasImage(dark: false)
-        let dark = store.hasImage(dark: true)
-        if light && dark { return "浅色与深色都设好了 · 位置 \(store.position.title)" }
-        if light { return "已设置浅色 · 位置 \(store.position.title)" }
-        if dark { return "已设置深色 · 位置 \(store.position.title)" }
+        let backgrounds = WidgetBackgroundStore.shared
+        let light = backgrounds.hasImage(dark: false)
+        let dark = backgrounds.hasImage(dark: true)
+        let box = backgrounds.rect.debugText
+        if light && dark { return "浅色与深色都已设置 · \(box)" }
+        if light { return "已设置浅色 · \(box)" }
+        if dark { return "已设置深色 · \(box)" }
         return "用主屏截图裁出组件区域，未设置时用深色渐变"
     }
 

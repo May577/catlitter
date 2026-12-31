@@ -12,7 +12,7 @@ struct CatLitterEntry: TimelineEntry {
 }
 
 struct CatLitterProvider: TimelineProvider {
-    /// 记录与间隔来自同一个 App Group 状态文件，绝不各读各的。
+    /// 记录与间隔来自同一个 App Group 状态文件。
     private func state() -> LitterState? {
         LitterStateFile.read()
     }
@@ -49,12 +49,10 @@ struct CatLitterProvider: TimelineProvider {
         let current = makeEntry(at: now)
         var entries = [current]
 
-        // 到期时刻插一条，让「还有」翻成「已超时」。
         if let next = current.nextDate, next > now {
             entries.append(makeEntry(at: next.addingTimeInterval(1)))
         }
 
-        // 一小时兜底刷新。
         let fallback = now.addingTimeInterval(3600)
         if let last = entries.last, last.date < fallback {
             entries.append(makeEntry(at: fallback))
@@ -81,12 +79,7 @@ struct CatLitterWidgetEntryView: View {
 
     private var crop: WidgetCropResult? {
         let aspect: CGFloat = family == .systemMedium ? 2.06 : 1.0
-        let ratio: CGFloat = family == .systemMedium ? 0.90 : 0.42
-        return WidgetBackgroundStore.shared.crop(
-            dark: colorScheme == .dark,
-            aspect: aspect,
-            widthRatio: ratio
-        )
+        return WidgetBackgroundStore.shared.crop(dark: colorScheme == .dark, aspect: aspect)
     }
 
     var body: some View {
@@ -95,16 +88,18 @@ struct CatLitterWidgetEntryView: View {
                 Color.black
             }
         } else {
-            // iOS 15/16 给内容留了默认边距，这里反向抵消，背景才能铺满整个组件。
+            // iOS 15/16 的内容默认带边距，反向抵消后背景才能真正出血到组件边缘。
             core.padding(-16)
         }
     }
 
+    /// 无卡片、无描边、无蒙层：只有照片和文字。
     private var core: some View {
         ZStack(alignment: .topLeading) {
             background
-            Color.black.opacity(0.30)
-            content.padding(14)
+            content
+                .padding(.horizontal, 15)
+                .padding(.vertical, 13)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -129,45 +124,88 @@ struct CatLitterWidgetEntryView: View {
         }
     }
 
+    private var bigNumberSize: CGFloat {
+        guard let remaining else { return 0 }
+        let value = LitterFormat.countdown(remaining)
+        if value.number == nil { return family == .systemMedium ? 26 : 22 }
+        return family == .systemMedium ? 56 : 64
+    }
+
     private var content: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                Text("💩").font(.system(size: 11))
+                Text("💩").font(.system(size: 12))
                 Text("踩屎大王")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.78))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.88))
             }
+            .shadow(color: .black.opacity(0.55), radius: 4, x: 0, y: 1)
+
+            Spacer(minLength: 2)
 
             if let remaining {
                 let countdown = LitterFormat.countdown(remaining)
-                Text(countdown.headline)
-                    .font(.system(size: countdown.number == nil ? 15 : 19, weight: .bold, design: .rounded))
-                    .foregroundColor(isOverdue ? Color(red: 1.0, green: 0.44, blue: 0.44) : .white)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(2)
+                mainLine(countdown)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("还没有记录")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("打开 App 记一笔")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.8))
+                }
+                .shadow(color: .black.opacity(0.55), radius: 4, x: 0, y: 1)
+            }
 
+            Spacer(minLength: 2)
+
+            VStack(alignment: .leading, spacing: 2) {
                 if let next = entry.nextDate {
-                    Text("下次 \(LitterFormat.day(next)) \(LitterFormat.time(next)) · 每 \(entry.intervalDays) 天")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.55))
+                    Text("\(LitterFormat.day(next)) \(LitterFormat.time(next)) · 每 \(entry.intervalDays) 天")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.82))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-
-                Text("今日 \(entry.todayCount) · 30 天 \(entry.monthCount)")
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.5))
-                    .lineLimit(1)
-            } else {
-                Text("还没有记录")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white)
-                Text("打开 App 记一笔")
+                Text("今日 \(entry.todayCount) · 30天 \(entry.monthCount)")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.55))
+                    .foregroundColor(.white.opacity(0.72))
+                    .lineLimit(1)
             }
+            .shadow(color: .black.opacity(0.55), radius: 4, x: 0, y: 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func mainLine(_ countdown: LitterCountdown) -> some View {
+        let tint: Color = isOverdue ? Color(red: 1.0, green: 0.52, blue: 0.52) : .white
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if let number = countdown.number {
+                Text(countdown.prefix)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.85))
+
+                Text("\(number)")
+                    .font(.system(size: bigNumberSize, weight: .bold, design: .rounded))
+                    .foregroundColor(tint)
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.35)
+                    .lineLimit(1)
+
+                Text("天换猫砂")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+            } else {
+                Text(countdown.headline)
+                    .font(.system(size: bigNumberSize, weight: .bold, design: .rounded))
+                    .foregroundColor(tint)
+                    .minimumScaleFactor(0.35)
+                    .lineLimit(2)
+            }
+        }
+        .shadow(color: .black.opacity(0.6), radius: 6, x: 0, y: 2)
     }
 }
 

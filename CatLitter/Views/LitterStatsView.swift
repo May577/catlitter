@@ -13,30 +13,47 @@ struct LitterStatsView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.05, green: 0.11, blue: 0.16),
-                    Color(red: 0.02, green: 0.05, blue: 0.09)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            ScrollView {
-                VStack(spacing: 18) {
-                    header
-                    rangePicker
-                    summaryCard
-                    chartCard
-                    intervalCard
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-                .padding(.bottom, 118)
+        ScrollView {
+            VStack(spacing: 18) {
+                header
+                rangePicker
+                summaryCard
+                chartCard
+                intervalCard
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 118)
         }
+        .background(backgroundLayer)
+        .overlay(alignment: .top) { topMask }
+    }
+
+    private var backgroundLayer: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.05, green: 0.11, blue: 0.16),
+                Color(red: 0.02, green: 0.05, blue: 0.09)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
+    }
+
+    private var topMask: some View {
+        LinearGradient(
+            colors: [
+                Color(red: 0.05, green: 0.11, blue: 0.16),
+                Color(red: 0.05, green: 0.11, blue: 0.16).opacity(0.92),
+                Color(red: 0.05, green: 0.11, blue: 0.16).opacity(0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 80)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 
     private var header: some View {
