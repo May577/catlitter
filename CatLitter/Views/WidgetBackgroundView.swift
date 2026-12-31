@@ -287,56 +287,34 @@ struct WidgetBackgroundView: View {
         .liquidGlass(cornerRadius: 20, tint: .mint.opacity(0.1), padding: 14)
     }
 
-    private var previewTile: some View {
-        let width: CGFloat = familyIndex == 0 ? 150 : 300
-        let height: CGFloat = familyIndex == 0 ? 150 : 150 / 1.03
-
-        return ZStack(alignment: .topLeading) {
-            if let image = previewCrop?.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: width, height: height)
-                    .clipped()
-            } else {
-                LinearGradient(
-                    colors: [Color(red: 0.06, green: 0.12, blue: 0.17), Color(red: 0.02, green: 0.05, blue: 0.09)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Text("💩").font(.system(size: 10))
-                    Text("踩屎大王")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.88))
-                }
-                Spacer(minLength: 2)
-                Text(previewElapsed)
-                    .font(.system(size: familyIndex == 0 ? 26 : 22, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .minimumScaleFactor(0.35)
-                    .lineLimit(2)
-                Spacer(minLength: 2)
-                Text("今日 \(store.statistics.today) · 30天 \(store.statistics.last30Days)")
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
-            }
-            .shadow(color: .black.opacity(0.55), radius: 4, x: 0, y: 1)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 12)
-        }
-        .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
+    private var previewNextDate: Date? {
+        guard let last = store.lastDate else { return nil }
+        return last.addingTimeInterval(Double(store.intervalDays) * 86400)
     }
 
-    private var previewElapsed: String {
-        guard let last = store.lastDate else { return "还没有记录" }
-        let remaining = last.addingTimeInterval(Double(store.intervalDays) * 86400).timeIntervalSinceNow
-        return LitterFormat.countdown(remaining).headline
+    private var previewCountdown: LitterCountdown? {
+        previewNextDate.map { LitterFormat.countdown($0.timeIntervalSinceNow) }
+    }
+
+    /// 与桌面组件完全同一个视图，只套一个模拟尺寸的圆角框。
+    private var previewTile: some View {
+        let width: CGFloat = familyIndex == 0 ? 155 : 329
+        let height: CGFloat = 155
+
+        return WidgetContentView(countdown: previewCountdown,
+                                 nextDate: previewNextDate,
+                                 intervalDays: store.intervalDays,
+                                 todayCount: store.statistics.today,
+                                 monthCount: store.statistics.last30Days,
+                                 size: familyIndex == 0 ? .small : .medium,
+                                 colorScheme: previewDark ? .dark : .light)
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
     }
 
     private var saveRow: some View {
